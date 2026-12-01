@@ -1,0 +1,173 @@
+# Copy this file to Makefile and customize project and deployment settings.
+PKG_NAME ?= yhttp_ssr
+PYTEST_FLAGS = -vv
+VENV_DELETE_DEPS += www-venv-delete
+PYDEPS_COMMON = \
+	'coveralls >= 4.1.0' \
+	'bddcli >= 2.10.1, < 3' \
+	'bddrest >= 6.3.3, < 7' \
+	'pytest >= 7.4.4, < 8' \
+	'pytest-fixkit >= 2.0.2' \
+	'yhttp-dev >= 4.0.2' \
+	'time_machine'
+
+
+PYTHON_MAKELIB_VERSION_REQUIRED = 4.5
+PYTHON_MAKELIB_PATH = /usr/local/lib/python-makelib
+
+ifeq ("", "$(wildcard $(PYTHON_MAKELIB_PATH))")
+  MAKELIB_URL = https://github.com/pylover/python-makelib
+  $(error python-makelib is not installed. see "$(MAKELIB_URL)")
+endif
+
+include $(PYTHON_MAKELIB_PATH)/venv-lint-test-webapi.mk
+
+NPM = pnpm
+APPCLI_FLAGS = -Odebug=True
+APPCLI = $(PREFIX)/bin/$(PKG_NAME) $(APPCLI_FLAGS)
+ENV_DEPS += www-env
+ENV_POSTDEPS += playwright-env
+
+
+.PHONY: playwright-env
+playwright-env:
+	$(PY) -m playwright install chromium
+
+
+.PHONY: www-venv-delete
+www-venv-delete:
+	- rm -r node_modules
+
+.PHONY: www-env
+www-env:
+	$(NPM) install
+
+.PHONY: www-dist
+www-dist:
+	$(NPM) run build
+
+.PHONY: www-lint
+www-lint:
+	$(NPM) run lint
+
+.PHONY: www-format
+www-format:
+	$(NPM) run format
+
+.PHONY: pnpm-update
+pnpm-update:
+	pnpm self-update
+
+.PHONY: run-backend
+run-backend:
+	$(PREFIX)/bin/$(PKG_NAME) serve
+
+.PHONY: run-production
+run-production: www-dist
+	YHTTP_ENV=production $(PREFIX)/bin/$(PKG_NAME) serve -b 0.0.0.0:8080
+
+.PHONY: run
+run:
+	$(APPCLI) serve \
+		--watch-directories '$(PKG_NAME)/**' \
+		--watch-excludedirectory '$(PKG_NAME)/templates/*' \
+		--watch-excludefile '*.md' \
+		--subprocess "$(NPM) run dev"
+
+.PHONY: db-drop
+db-drop:
+	- $(APPCLI) db drop
+	- rm -rf .var/media
+
+.PHONY: db
+db: db-drop
+	$(APPCLI) db create
+	$(APPCLI) db objects create
+	$(APPCLI) db basedata insert
+	$(APPCLI) db mockup insert
+	$(APPCLI) db migration set last
+
+.PHONY: i18n-extract
+i18n-extract:
+	$(APPCLI) i18n extract --mako
+	$(APPCLI) i18n update
+
+.PHONY: i18n-compile
+i18n-compile:
+	$(APPCLI) i18n compile
+
+test cover sdist wheel: i18n-compile
+
+.PHONY: format
+format: www-format
+
+.PHONY: worker
+WORKER_CONCURRENCY = $(shell nproc | awk \
+	'{ count = $$1 - 2; if (count < 1) count = 1; print count }')
+worker:
+	$(APPCLI) -v worker -c$(WORKER_CONCURRENCY)
+
+
+# deploy
+# Assert the yhttp-deploy version
+YHTTP_DEPLOY_VERSION_REQUIRED = 2.8
+
+
+# Ensure the yhttp-deploy is installed
+YHTTP_DEPLOY_PATH = /usr/local/lib/yhttp-deploy
+ifeq ("", "$(wildcard $(YHTTP_DEPLOY_PATH))")
+  MAKELIB_URL = https://github.com/yhttp/yhttp-deploy
+  $(error yhttp-deploy is not installed. see "$(MAKELIB_URL)")
+endif
+
+
+VREGEX = __version__ = \'\K([\.\w]+)(?=\')
+PKG_VER = $(shell grep -Po "$(VREGEX)" $(PKG_NAME)/manifest.py)
+BUNDLENAME=$(PKG_NAME)-bundle-$(PKG_VER)
+DEPLOY_USER ?= $(PKG_NAME)
+DEPLOY_INSTANCE ?= $(PKG_NAME)
+DEPLOY_DOMAIN ?= example.invalid
+DEPLOY_HOST ?= your-deployment-host
+DEPLOY_ADMIN_EMAIL ?= admin@example.invalid
+DEPLOY_CONFIGURATION_FILE ?= $(PKG_NAME).yml
+
+
+.var/bundles/$(BUNDLENAME)-$(DEPLOY_DOMAIN).tar.gz:
+	make sdist
+	make www-dist
+	yhttp-bundle \
+		--output-directory .var/bundles \
+		--pkg-name $(PKG_NAME) \
+		--namespace $(PKG_NAMESPACE) \
+		--pkg-version $(PKG_VER) \
+		--pkg-dist dist/$(PKG_NAME)-$(PKG_VER).tar.gz \
+		--target-user $(DEPLOY_USER) \
+		--target-instance $(DEPLOY_INSTANCE) \
+		--target-domain $(DEPLOY_DOMAIN) \
+		--assets-manifest .var/static/.vite/manifest.json \
+		--admin-email $(DEPLOY_ADMIN_EMAIL) \
+		--pyver python3.12 \
+		--configuration-file $(DEPLOY_CONFIGURATION_FILE) \
+		--install-exec '$${APPPY_USER} -m playwright install chromium' \
+		--nginx-configentry 'client_max_body_size 1G;' \
+		--worker 'worker=$${APPCLI} -v worker -c2' \
+		-- \
+		.var/static/assets/*
+
+
+timestamp := $(shell date +"%Y-%m-%d_%H-%M-%S")
+deploylog = .var/deploy-$(timestamp).log
+
+
+.PHONY: deploy
+deploy: .var/bundles/$(BUNDLENAME)-$(DEPLOY_DOMAIN).tar.gz
+	2>&1 yhttp-deploy \
+		--host $(DEPLOY_HOST) \
+		--bundle .var/bundles/$(BUNDLENAME)-$(DEPLOY_DOMAIN).tar.gz \
+		--target-instance $(DEPLOY_INSTANCE) \
+		| tee $(deploylog)
+	@echo deployment log: $(deploylog)
+
+
+clean::
+	- rm -r .var/bundles

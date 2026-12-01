@@ -28,6 +28,22 @@ the repository confirms it.
 - Use the repository's existing targets for formatting, linting, tests, running the development server, and localization compilation when those workflows exist. Do not require Make, makelib, or a particular package manager in a project that does not use them.
 - When reporting verification, name the Makefile targets run. If a target cannot run because an environment prerequisite is absent, run the narrow underlying check when safe and report the missing prerequisite explicitly.
 
+### YHTTP SSR boilerplate Makefile
+
+- When creating a YHTTP SSR boilerplate, use the installed `makefile.template`
+  as the source for its project `Makefile`.
+- Create every variable, include, target, prerequisite, recipe, and clean rule
+  from the template. Adapt project-specific values and commands to the
+  boilerplate, but do not silently omit template rules; document a rule only
+  when it cannot apply to the boilerplate.
+- Keep the generated Makefile consistent with the actual package name,
+  dependency and frontend commands, database workflow, and deployment
+  configuration. Never carry the example deployment identity or domain into a
+  real project.
+- Include the template's `i18n-extract` and `i18n-compile` rules and connect
+  compilation to the project's test and distribution targets as shown in the
+  template.
+
 ## Classify the change
 
 - Keep static presentation changes in Mako and existing CSS utilities.

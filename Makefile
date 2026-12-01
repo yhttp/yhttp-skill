@@ -7,7 +7,7 @@ CODEX_INSTALL_PATH = $(abspath $(CODEX_SKILLS_DIR)/$(SKILL_NAME))
 CLAUDE_INSTALL_PATH = $(abspath $(CLAUDE_SKILLS_DIR)/$(SKILL_NAME))
 GROK_INSTALL_PATH = $(abspath $(GROK_SKILLS_DIR)/$(SKILL_NAME))
 
-INSTALL_FILES = SKILL.md README.md LICENSE agents
+INSTALL_FILES = SKILL.md README.md LICENSE agents makefile.template
 
 .PHONY: install-codex install-claude install-grok
 .PHONY: uninstall-codex uninstall-claude uninstall-grok

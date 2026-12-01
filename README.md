@@ -97,6 +97,7 @@ Codex can also select the skill automatically when a request matches its scope.
 ```text
 .
 ├── SKILL.md                    # Core workflow and implementation guidance
+├── makefile.template           # Complete Makefile rules for YHTTP SSR boilerplates
 ├── agents/openai.yaml          # Skill display metadata and default prompt
 └── LICENSE
 ```
