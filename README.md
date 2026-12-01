@@ -1,5 +1,7 @@
 # YHTTP SSR Skill
 
+Current release: `v1.1.0` (see the [`VERSION`](VERSION) file and Git tag).
+
 A coding-agent skill for building, extending, diagnosing, and reviewing
 server-side-rendered [YHTTP](https://github.com/yhttp/yhttp) applications.
 
@@ -98,6 +100,7 @@ Codex can also select the skill automatically when a request matches its scope.
 .
 ├── SKILL.md                    # Core workflow and implementation guidance
 ├── makefile.template           # Complete Makefile rules for YHTTP SSR boilerplates
+├── VERSION                     # Current release version
 ├── agents/openai.yaml          # Skill display metadata and default prompt
 └── LICENSE
 ```
